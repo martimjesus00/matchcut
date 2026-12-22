@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.egg-info/
+build/
+
+# Credentials
+.env
+.env.*
+!.env.example
+
+# Private set-piece rules and any confidential material (this computer only)
+private/
+
+# Match data, manifests (they hold this computer's paths), the analyst's extensions and outputs
+data/raw/**
+data/video/**
+data/processed/**
+data/cache/
+data/manifests/
+data/labels/
+!data/**/README.md
+outputs/
+*.parquet
+*.mp4
+*.mov
+*.m4v
+*.mkv
+*.bundle
+
+# macOS
+.DS_Store

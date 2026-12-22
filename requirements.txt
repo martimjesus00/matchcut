@@ -1,0 +1,6 @@
+# Runtime dependencies (pip install -e . installs the same).
+numpy>=1.23
+pandas>=1.5
+# Optional: loading events straight from a ClickHouse event store (credentials in .env).
+clickhouse-connect>=0.6
+python-dotenv>=1.0

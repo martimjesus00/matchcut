@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "matchcut"
+version = "0.1.0"
+description = "Cut a football match into the moments of the game: organised attack and defence by thirds, transitions, set pieces."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE" }
+authors = [{ name = "Martim Jesus" }]
+dependencies = ["numpy>=1.23", "pandas>=1.5"]
+
+[project.optional-dependencies]
+clickhouse = ["clickhouse-connect>=0.6", "python-dotenv>=1.0"]
+dev = ["pytest>=7", "ruff>=0.5"]
+
+[project.scripts]
+matchcut = "matchcut.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["matchcut*"]
+
+[tool.setuptools.package-data]
+"matchcut.page" = ["parts.html"]
+
+[tool.pytest.ini_options]
+addopts = "-q --tb=short -p no:cacheprovider"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+extend-exclude = ["data", "outputs", "private"]
+
+[tool.ruff.lint]
+# Critical errors only: syntax, undefined names, unused imports/variables, mutable defaults.
+select = ["E9", "F63", "F7", "F82", "F401", "F841", "B006"]

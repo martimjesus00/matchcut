@@ -1,0 +1,94 @@
+{
+  "_comment": "Definitions and thresholds of the cut (docs/METHOD.md). Distances in metres (team frame: 0 = own goal line, length = opponent goal line; width 0 = attacking-left touchline), times in seconds. Edit here, not in the code.",
+  "pitch": {
+    "length": 105.0,
+    "width": 68.0
+  },
+  "moments": {
+    "_comment": "Offensive phase moments = horizontal thirds where the ball is.",
+    "build_up_max_m": 35.0,
+    "progression_max_m": 70.0
+  },
+  "channels": {
+    "_comment": "3 vertical channels: two side channels and the central (inside) channel. 5 lanes add the half-spaces.",
+    "central_min_m": 22.67,
+    "central_max_m": 45.33,
+    "lanes_m": [
+      13.84,
+      24.84,
+      43.16,
+      54.16
+    ]
+  },
+  "phases": {
+    "_comment": "Defence-to-attack transition = first transition_s seconds of every possession won in open play (a recovery: duel, interception, loose ball, goalkeeper; not a restart: goal kick, throw-in, free kick, corner, kick-off). After that the team is in its organised offensive phase. Wyscout does not tag kick-offs: a kick-off is the first possession of a period or the first after a goal that starts with a pass within kick_off_spot_tolerance of kick_off_spot.",
+    "transition_s": 10.0,
+    "transition_start_types": [
+      "transition_low",
+      "transition_medium",
+      "transition_high",
+      "counterattack"
+    ],
+    "set_piece_types": [
+      "corner",
+      "free_kick",
+      "direct_free_kick",
+      "free_kick_cross",
+      "penalty"
+    ],
+    "set_piece_possession_tags": [
+      "corner",
+      "penalty",
+      "free_kick_cross",
+      "direct_free_kick"
+    ],
+    "kick_off_spot": [
+      50,
+      50
+    ],
+    "kick_off_spot_tolerance": 2
+  },
+  "possessions": {
+    "_comment": "Projection of Wyscout possessions onto the video clock: when the ball is in play and who has it.",
+    "max_event_gap_s": 10.0,
+    "dead_ball_after": [
+      "game_interruption",
+      "infraction",
+      "offside"
+    ],
+    "last_event_hold_s": 2.0
+  },
+  "finishing": {
+    "_comment": "Penalty box, used by set-piece rules.",
+    "box_front_m": 88.5,
+    "box_half_width_m": 20.16
+  },
+  "video": {
+    "clip_pre_s": 4.0,
+    "clip_post_s": 3.0,
+    "max_clip_s": 30.0
+  },
+  "page": {
+    "_comment": "Extend buttons on the parts page: a part cut too soon (a corner, say) can start earlier or end later.",
+    "extend_step_s": 2.0,
+    "max_extend_s": 30.0
+  },
+  "parts": {
+    "_comment": "The match cut into the moments of the game for both teams (matchcut.cut): organised attack and defence (with the ball's third), attacking and defensive transitions, set pieces for and against. From the events alone.",
+    "grid_hz": 5,
+    "min_seconds": 1.0,
+    "min_third_s": 1.0,
+    "bridge_gap_s": 1.0
+  },
+  "clickhouse": {
+    "_comment": "Limits and conventions of a ClickHouse event store (credentials, database and table names live in .env). location_units: how the store keeps event locations: wyscout (0-100), metres (Wyscout units scaled to store_pitch_m) or auto (metres when every location is a whole Wyscout unit once divided back, and not as it is).",
+    "connect_timeout_s": 15,
+    "send_receive_timeout_s": 120,
+    "max_events_per_match": 20000,
+    "location_units": "auto",
+    "store_pitch_m": [
+      105.0,
+      68.0
+    ]
+  }
+}
