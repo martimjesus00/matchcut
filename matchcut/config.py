@@ -66,6 +66,12 @@ SCHEMA: Dict[str, Dict[str, Tuple[tuple, str]]] = {
         "min_third_s": (NUM, "a third shorter than this joins its neighbour (no flicker at the lines)"),
         "bridge_gap_s": (NUM, "a gap without a possession shorter than this does not split a part"),
     },
+    "app": {
+        "video_folders": (STRS, "folders where the app looks for match videos to pick (used in place, not copied)"),
+        "video_suffixes": (STRS, "file endings the app treats as videos"),
+        "max_events_upload_mb": (NUM, "largest events file (zip, json, csv) the app accepts"),
+        "max_listed_videos": (int, "most videos the app lists to pick from, newest first"),
+    },
     "clickhouse": {
         "connect_timeout_s": (NUM, "connection timeout of the ClickHouse loader"),
         "send_receive_timeout_s": (NUM, "query timeout of the ClickHouse loader"),

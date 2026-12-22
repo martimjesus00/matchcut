@@ -47,10 +47,23 @@
   .totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 8px 16px; padding: 12px 20px 0; color: var(--mute); font-size: 13px; }
   .totals b { color: var(--ink); }
   .from { padding: 8px 12px 12px; color: var(--mute); font-size: 12px; }
+  a.back { color: var(--acc); text-decoration: none; font-weight: 600; }
+  .tools { display: flex; gap: 8px; }
+  .tools a { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: #fff; color: var(--ink); text-decoration: none; }
+  .sync { margin: 12px 20px 0; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; display: grid; grid-template-columns: minmax(320px, 560px) 1fr; gap: 16px; }
+  .sync h2 { font-size: 15px; margin: 0 0 6px; }
+  .sync .hint { color: var(--mute); font-size: 13px; margin: 0 0 10px; }
+  .sync .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .sync .delay { font-size: 18px; font-variant-numeric: tabular-nums; min-width: 92px; text-align: center; }
+  .sync .state { font-size: 12px; font-weight: 600; }
+  .sync .state.ok { color: var(--ok); } .sync .state.no { color: var(--fix); }
+  .marker { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #ffcc00; }
+  .notes { margin: 8px 20px 0; color: var(--fix); font-size: 13px; }
 </style>
 </head>
 <body>
 <header>
+  <a class="back" href="/">← Matches</a>
   <h1 id="title">matchcut</h1>
   <div class="filters">
     <select id="team"><option value="">Both teams</option></select>
@@ -58,8 +71,25 @@
     <select id="third"><option value="">Every third</option></select>
     <select id="period"><option value="">Every period</option></select>
   </div>
+  <div class="tools"><button id="synctoggle">Video sync</button><a id="xml" href="#">Download timeline (XML)</a></div>
   <div class="summary" id="summary"></div>
 </header>
+<div class="notes" id="notes"></div>
+<section class="sync" id="sync" hidden>
+  <div>
+    <h2>Video sync <span class="state" id="syncstate"></span></h2>
+    <p class="hint">Every part starts at Wyscout's time of its first event. Watch a kick-off: the ball should be struck at the yellow marker. If it is struck after the marker, raise the delay; before it, lower it. Then save.</p>
+    <div class="row" id="kickoffs"></div>
+    <div class="row">
+      <button data-d="-1">−1 s</button><button data-d="-0.1">−0.1 s</button>
+      <span class="delay" id="delay"></span>
+      <button data-d="0.1">+0.1 s</button><button data-d="1">+1 s</button>
+      <button class="primary" id="savesync">Save as checked</button>
+      <span class="hint" id="syncmsg"></span>
+    </div>
+  </div>
+  <div id="syncplayer"></div>
+</section>
 <div class="totals" id="totals"></div>
 <main>
   <div class="grid" id="grid"></div>
@@ -67,7 +97,11 @@
 </main>
 <script>
 const PAGE_SIZE = 12;
+const MID = location.pathname.split("/").pop();
 let data = null, list = [], page = 0;
+// time in the video file of an instant of Wyscout's video clock, with the match's current offset
+const fileTime = s => (s - data.offset.offset_s) / (1 + data.offset.offset_rate);
+const $ = id => document.getElementById(id);
 function el(tag, attrs = {}, text) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
@@ -78,7 +112,7 @@ function el(tag, attrs = {}, text) {
 let playing = null;  // only one clip plays at a time
 async function saveExtension(clip, ext) {
   try {
-    await fetch("/api/extend", { method: "POST", headers: { "Content-Type": "application/json", "X-Matchcut": "1" },
+    await fetch(`/api/matches/${MID}/extend`, { method: "POST", headers: { "Content-Type": "application/json", "X-Matchcut": "1" },
       body: JSON.stringify({ clip_id: clip.clip_id, before_s: ext[0], after_s: ext[1] }) });
   } catch (e) { /* the extension still applies on this page */ }
 }
@@ -90,8 +124,8 @@ function player(clip) {
   const step = data.extend_step_s, most = data.max_extend_s;
   let start = 0, end = 0, len = 0;
   const span = () => {
-    start = Math.max(0, clip.start_file_s - data.pre_s - ext[0]);
-    end = clip.end_file_s + data.post_s + ext[1];
+    start = Math.max(0, fileTime(clip.start_video_s) - ext[0]);
+    end = fileTime(clip.end_video_s) + ext[1];
     len = end - start;
   };
   span();
@@ -121,11 +155,12 @@ function player(clip) {
     earlier.disabled = ext[0] >= most; later.disabled = ext[1] >= most;
   };
   function go(t) {  // play from clip time t
+    span();  // the offset may have changed (video sync)
     if (playing && playing !== v) playing.pause();
     playing = v; big.style.display = "none";
     if (!loaded) {
       loaded = true;
-      v.src = "/video";
+      v.src = `/video/${MID}`;
       v.addEventListener("loadedmetadata", () => { v.currentTime = start + t; }, { once: true });
       v.addEventListener("seeked", () => v.play().catch(() => {}), { once: true });
       v.load();
@@ -181,8 +216,10 @@ function render() {
   if (!slice.length) grid.append(el("div", { class: "empty" }, "No parts here."));
   slice.forEach(c => grid.append(card(c)));
   const secs = list.reduce((a, c) => a + c.seconds, 0);
+  // with both teams and every moment, each instant of play is in two rows (one per team)
+  const both = !document.getElementById("team").value && !document.getElementById("moment").value;
   document.getElementById("page").textContent = `Page ${page + 1} of ${pages} · ${list.length} parts`;
-  document.getElementById("summary").textContent = `${list.length} parts · ${(secs / 60).toFixed(1)} min of play`;
+  document.getElementById("summary").textContent = `${list.length} parts · ${(secs / (both ? 120 : 60)).toFixed(1)} min${both ? " of play" : ""}`;
   document.getElementById("prev").disabled = page === 0;
   document.getElementById("next").disabled = page >= pages - 1;
   window.scrollTo(0, 0);
@@ -190,8 +227,64 @@ function render() {
 function options(id, values) {
   for (const v of values) document.getElementById(id).append(el("option", { value: v }, v));
 }
+function syncPanel() {
+  const st = $("syncstate"), d = -data.offset.offset_s;
+  $("delay").textContent = `${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(2)} s`;
+  const ok = data.offset.status !== "unverified";
+  st.textContent = ok ? "checked" : "not checked yet"; st.className = "state " + (ok ? "ok" : "no");
+}
+let syncAt = null;  // the kick-off being watched (video clock)
+function syncPlay() {
+  if (syncAt === null || !data.video) return;
+  const box = $("syncplayer");
+  box.replaceChildren();
+  const before = 3, after = 4, t0 = fileTime(syncAt);
+  const wrap = el("div", { class: "player" });
+  const v = el("video", { playsinline: "", src: `/video/${MID}` });
+  v.muted = true;
+  const bar = el("div", { class: "bar" });
+  const track = el("div", { class: "track" }), fill = el("div", { class: "fill" });
+  const mark = el("div", { class: "marker" }); mark.style.left = (100 * before / (before + after)) + "%";
+  const clock = el("span", { class: "clock" }, "");
+  const again = el("button", { title: "Again" }, "\u21BA");
+  const slow = el("button", { title: "Half speed" }, "\u00BD\u00D7");
+  track.append(fill, mark); bar.append(again, slow, track, clock); wrap.append(v, bar); box.append(wrap);
+  const from = Math.max(0, t0 - before), to = t0 + after;
+  const run = () => { v.currentTime = from; v.play().catch(() => {}); };
+  v.addEventListener("loadedmetadata", run, { once: true });
+  v.addEventListener("timeupdate", () => {
+    if (v.currentTime >= to) { v.pause(); }
+    const rel = v.currentTime - t0;
+    fill.style.width = (100 * Math.min(Math.max(v.currentTime - from, 0), to - from) / (to - from)) + "%";
+    clock.textContent = `${rel >= 0 ? "+" : "\u2212"}${Math.abs(rel).toFixed(1)} s`;
+  });
+  again.onclick = run;
+  slow.onclick = () => { v.playbackRate = v.playbackRate === 1 ? 0.5 : 1; slow.style.color = v.playbackRate === 1 ? "" : "#ffcc00"; run(); };
+}
 async function init() {
-  data = await (await fetch("/api/clips")).json();
+  data = await (await fetch(`/api/matches/${MID}`)).json();
+  $("xml").href = `/api/matches/${MID}/timeline.xml`;
+  $("notes").textContent = (data.notes || []).filter(n => !n.startsWith("Video offset unverified")).join(" ");
+  syncPanel();
+  for (const k of data.kickoffs) {
+    const b = el("button", {}, `${k.period} kick-off`);
+    b.onclick = () => { syncAt = k.video_s; syncPlay(); };
+    $("kickoffs").append(b);
+  }
+  if (!data.video) $("kickoffs").append(el("span", { class: "hint" }, "No video for this match."));
+  document.querySelectorAll("#sync button[data-d]").forEach(b => b.onclick = () => {
+    data.offset.offset_s = Math.round((data.offset.offset_s - parseFloat(b.dataset.d)) * 100) / 100;
+    data.offset.status = "unverified"; syncPanel(); syncPlay(); $("syncmsg").textContent = "not saved";
+  });
+  $("savesync").onclick = async () => {
+    const r = await fetch(`/api/matches/${MID}/offset`, { method: "POST", headers: { "Content-Type": "application/json", "X-Matchcut": "1" },
+      body: JSON.stringify({ offset_s: data.offset.offset_s, status: "verified_visual" }) });
+    const res = await r.json();
+    if (r.ok) { data.offset.status = res.status; syncPanel(); $("syncmsg").textContent = "saved: the timeline uses it"; }
+    else $("syncmsg").textContent = res.error || "not saved";
+  };
+  $("synctoggle").onclick = () => { $("sync").hidden = !$("sync").hidden; };
+  if (data.video && data.offset.status === "unverified") $("sync").hidden = false;
   document.getElementById("title").textContent = `matchcut · ${data.title}`;
   for (const [id, name] of new Map(data.clips.map(c => [c.team_id, c.team])).entries())
     document.getElementById("team").append(el("option", { value: String(id) }, name));

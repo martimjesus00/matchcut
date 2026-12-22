@@ -23,7 +23,7 @@ NEVER_RE = re.compile(
     r"^(private/|\.env$|outputs/(?!\.gitkeep$)|.*\.(parquet|mp4|mov|m4v|mkv|bundle)$)",
     re.IGNORECASE,
 )
-DATA_RE = re.compile(r"^data/(raw|video|processed|cache|manifests|labels)/(?!(README\.md|\.gitkeep)$)")
+DATA_RE = re.compile(r"^data/(raw|video|processed|cache|manifests|labels|uploads)/(?!(README\.md|\.gitkeep)$)")
 HOOKS = ("pre-commit", "commit-msg", "pre-push")
 MARK = "installed by scripts/git_guard.py"
 ZERO = "0" * 40

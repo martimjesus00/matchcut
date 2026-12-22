@@ -44,14 +44,20 @@ def load_match(
 ) -> MatchData:
     """Load the events of one match, attach its video and annotate the phases.
 
-    source="files": Wyscout JSON from the manifest's events.path (or `path`: a folder or zip).
+    source="files": the events the manifest points to (Wyscout files or an event table, see
+    matchcut.io.table), or `path`: a folder or zip of Wyscout files.
     source="clickhouse": events from a ClickHouse event store (credentials, database and tables in .env).
     `video_offset_s` overrides the manifest offset with a fixed one (seconds; file time = video_s -
     offset, no drift). Otherwise the manifest's `offset_s` and `offset_rate` apply (MatchData.file_time).
     `set_piece_rules`: 'auto' (default: private rules when installed), 'provisional' or 'confidential'
     (see matchcut.model.set_pieces).
     """
-    if source == "files":
+    manifest = find_manifest(match_id) if match_id is not None and not path else None
+    if source == "files" and manifest is not None and manifest["events"].get("source") == "event_table":
+        from matchcut.io.table import load_table_match
+
+        md = load_table_match(resolve(manifest["events"]["path"]), match_id, manifest["events"].get("label"))
+    elif source == "files":
         from matchcut.io.wyscout_files import load_match as load_files
 
         md = load_files(path or find_events_path(match_id))
@@ -63,6 +69,8 @@ def load_match(
         raise ValueError(f"Unknown source {source}")
 
     manifest = find_manifest(md.match_id)
+    if manifest is not None and manifest["events"].get("label"):
+        md.label = str(manifest["events"]["label"])
     if manifest is None:
         md.notes.append("No manifest: no video attached unless one is given (matchcut add).")
     vp = Path(video_path) if video_path else find_video_file(md.match_id)

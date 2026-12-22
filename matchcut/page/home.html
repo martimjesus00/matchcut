@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>matchcut</title>
+<style>
+  :root { --ink:#1d2433; --mute:#667085; --line:#e4e7ec; --bg:#f6f7f9; --acc:#1849a9; --ok:#1f8a4c; --warn:#b54708; --bad:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: #fff; border-bottom: 1px solid var(--line); padding: 12px 20px; display: flex; align-items: baseline; gap: 12px; }
+  header h1 { font-size: 17px; margin: 0; }
+  header span { color: var(--mute); }
+  .layout { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 49px); }
+  nav { background: #fff; border-right: 1px solid var(--line); padding: 16px; }
+  nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); margin: 18px 0 8px; }
+  nav a.match { display: block; padding: 8px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; border: 1px solid transparent; }
+  nav a.match:hover { background: var(--bg); border-color: var(--line); }
+  nav a.match small { display: block; color: var(--mute); }
+  button { font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; background: #fff; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  nav button.primary { width: 100%; }
+  main { padding: 24px 32px 60px; max-width: 900px; }
+  h2.step { font-size: 15px; margin: 26px 0 8px; }
+  h2.step b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--acc); color: #fff; font-size: 12px; margin-right: 8px; }
+  .box { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--mute); cursor: pointer; }
+  .drop.over { border-color: var(--acc); background: #eef4ff; }
+  .hint { color: var(--mute); font-size: 13px; }
+  .found { margin-top: 12px; display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; }
+  .found .k { color: var(--mute); }
+  input[type=text], select { font: inherit; width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; background: #fff; }
+  .choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+  .choice:first-child { border-top: 0; }
+  .choice > div { flex: 1; }
+  .progress { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 8px; display: none; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--acc); }
+  .msg { margin-top: 10px; font-size: 13px; }
+  .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); } .msg.warn { color: var(--warn); }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #f2f4f7; color: var(--mute); margin-left: 4px; }
+  .badge.ok { background: #ecfdf3; color: var(--ok); }
+  .run { margin-top: 24px; display: flex; gap: 12px; align-items: center; }
+  .empty { color: var(--mute); padding: 6px 2px; }
+</style>
+</head>
+<body>
+<header><h1>matchcut</h1><span>a match cut into the moments of the game</span></header>
+<div class="layout">
+  <nav>
+    <button class="primary" id="new">+ Add a match</button>
+    <h2>Matches</h2>
+    <div id="matches"><div class="empty">Loading…</div></div>
+  </nav>
+  <main>
+    <h1 style="font-size:20px;margin:0 0 4px">Add a match</h1>
+    <div class="hint">Upload the match's events, pick its video, and the match is cut into organised attack and defence (by thirds), transitions and set pieces, for both teams.</div>
+
+    <h2 class="step"><b>1</b>Events</h2>
+    <div class="box">
+      <div class="drop" id="drop">Drop the events here or <u>choose files</u><br>
+        <span class="hint">Wyscout zip · events.json (with match.json) · an event table (JSON or CSV)</span></div>
+      <input type="file" id="files" multiple accept=".zip,.json,.csv" hidden>
+      <div class="progress" id="evbar"><i></i></div>
+      <div class="msg" id="evmsg"></div>
+      <div class="found" id="found" hidden></div>
+    </div>
+
+    <h2 class="step"><b>2</b>Video</h2>
+    <div class="box">
+      <label class="choice"><input type="radio" name="vid" value="pick" checked>
+        <div><b>A video on this Mac</b> <span class="hint">(played where it is, not copied)</span>
+          <select id="videos"><option value="">Loading the videos in Downloads, Movies and Desktop…</option></select></div></label>
+      <label class="choice"><input type="radio" name="vid" value="upload">
+        <div><b>Upload a video</b> <span class="hint">(copied into matchcut)</span><br>
+          <input type="file" id="vfile" accept="video/mp4,video/quicktime,.mp4,.m4v,.mov">
+          <div class="progress" id="vbar"><i></i></div><div class="msg" id="vmsg"></div></div></label>
+      <label class="choice"><input type="radio" name="vid" value="none">
+        <div><b>No video for now</b> <span class="hint">(the parts are listed without playback)</span></div></label>
+    </div>
+
+    <div class="run">
+      <button class="primary" id="go" disabled>Add and cut the match</button>
+      <span class="msg" id="runmsg"></span>
+    </div>
+  </main>
+</div>
+<script>
+const H = { "X-Matchcut": "1" };
+let token = "", detected = null, uploadingVideo = false;
+const $ = id => document.getElementById(id);
+function el(tag, attrs = {}, text) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const gb = n => (n / 1e9).toFixed(n >= 1e9 ? 2 : 3) + " GB";
+function msg(id, text, cls = "") { $(id).textContent = text; $(id).className = "msg " + cls; }
+
+async function loadMatches() {
+  const list = await (await fetch("/api/matches")).json();
+  const box = $("matches");
+  box.replaceChildren();
+  if (!list.length) { box.append(el("div", { class: "empty" }, "No match yet.")); return; }
+  for (const m of list) {
+    const a = el("a", { class: "match", href: `/match/${m.match_id}` });
+    a.append(el("span", {}, m.label));
+    const small = el("small", {}, `${m.match_id}${m.video ? " · video " : " · no video"}`);
+    if (m.video) small.append(el("span", { class: "badge" + (m.offset_status === "unverified" ? "" : " ok") },
+      m.offset_status === "unverified" ? "sync not checked" : "sync checked"));
+    a.append(small);
+    box.append(a);
+  }
+}
+async function loadVideos() {
+  const vids = await (await fetch("/api/videos")).json();
+  const sel = $("videos");
+  sel.replaceChildren(el("option", { value: "" }, vids.length ? "Choose the match video…" : "No video found in Downloads, Movies or Desktop"));
+  for (const v of vids) sel.append(el("option", { value: v.path }, `${v.name}  ·  ${v.folder}  ·  ${gb(v.size_bytes)}`));
+}
+
+function upload(file, bar, onDone, onFail) {  // raw body upload with progress
+  const xhr = new XMLHttpRequest();
+  const q = new URLSearchParams({ name: file.name });
+  if (token) q.set("token", token);
+  xhr.open("POST", "/api/uploads?" + q.toString());
+  xhr.setRequestHeader("X-Matchcut", "1");
+  $(bar).style.display = "block";
+  xhr.upload.onprogress = e => { if (e.lengthComputable) $(bar).firstElementChild.style.width = (100 * e.loaded / e.total) + "%"; };
+  xhr.onload = () => {
+    let res = {};
+    try { res = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status === 200) onDone(res); else onFail(res.error || `upload failed (${xhr.status})`);
+  };
+  xhr.onerror = () => onFail("upload failed");
+  xhr.send(file);
+}
+function showFound(info) {
+  detected = info.format ? info : null;
+  const f = $("found");
+  f.replaceChildren();
+  if (!detected) { f.hidden = true; } else {
+    const row = (k, v) => { f.append(el("div", { class: "k" }, k)); const d = el("div"); if (typeof v === "string") d.textContent = v; else d.append(v); f.append(d); };
+    const name = el("input", { type: "text", id: "label", value: info.label || "" });
+    row("Match", name);
+    row("Wyscout id", String(info.match_id));
+    row("Teams", Object.values(info.teams || {}).join(" · "));
+    row("Events", `${info.events} (${(info.periods || []).join(", ")})`);
+    row("From", info.format === "event_table" ? `${info.source_file} (event table)` : `${info.source_file} (Wyscout files)`);
+    f.hidden = false;
+  }
+  if (info.problems && info.problems.length) msg("evmsg", info.problems.join(" · "), detected ? "warn" : "bad");
+  else msg("evmsg", detected ? "Match found." : "", detected ? "ok" : "");
+  if (info.video) msg("vmsg", `Uploaded: ${info.video.name} (${gb(info.video.size_bytes)})`, "ok");
+  ready();
+}
+function sendEvents(files) {
+  const queue = [...files];
+  const next = () => {
+    const f = queue.shift();
+    if (!f) return;
+    msg("evmsg", `Uploading ${f.name}…`);
+    upload(f, "evbar", res => { token = res.token; showFound(res); next(); }, err => msg("evmsg", err, "bad"));
+  };
+  next();
+}
+function videoChoice() { return document.querySelector("input[name=vid]:checked").value; }
+function ready() {
+  const v = videoChoice();
+  const videoOk = v === "none" || (v === "pick" && $("videos").value) || (v === "upload" && !uploadingVideo && $("vmsg").className.includes("ok"));
+  $("go").disabled = !(detected && videoOk);
+}
+
+$("drop").onclick = () => $("files").click();
+$("files").onchange = e => sendEvents(e.target.files);
+["dragenter", "dragover"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave", "drop"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
+$("drop").addEventListener("drop", e => sendEvents(e.dataTransfer.files));
+$("vfile").onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  document.querySelector("input[name=vid][value=upload]").checked = true;
+  uploadingVideo = true; ready();
+  msg("vmsg", `Uploading ${f.name} (${gb(f.size)})…`);
+  upload(f, "vbar", res => { token = res.token; uploadingVideo = false; showFound(res); },
+    err => { uploadingVideo = false; msg("vmsg", err, "bad"); ready(); });
+};
+document.querySelectorAll("input[name=vid]").forEach(r => r.onchange = ready);
+$("videos").onchange = () => { document.querySelector("input[name=vid][value=pick]").checked = true; ready(); };
+$("new").onclick = () => { location.href = "/"; };
+
+$("go").onclick = async () => {
+  $("go").disabled = true;
+  const body = { token, label: ($("label") || {}).value || "" };
+  if (videoChoice() === "pick") body.video_path = $("videos").value;
+  const r = await fetch("/api/matches", { method: "POST", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await r.json();
+  if (!r.ok) { msg("runmsg", res.error || "could not add the match", "bad"); $("go").disabled = false; return; }
+  msg("runmsg", "Starting…");
+  const poll = async () => {
+    const s = await (await fetch(`/api/jobs?id=${res.job}`)).json();
+    if (s.state === "done") { location.href = `/match/${res.match_id}`; return; }
+    if (s.state === "error") { msg("runmsg", s.error, "bad"); $("go").disabled = false; return; }
+    msg("runmsg", s.step + "…");
+    setTimeout(poll, 800);
+  };
+  poll();
+};
+loadMatches();
+loadVideos();
+</script>
+</body>
+</html>

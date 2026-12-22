@@ -90,5 +90,20 @@
       105.0,
       68.0
     ]
+  },
+  "app": {
+    "_comment": "The local app (matchcut app): where it looks for match videos to pick in place (two folder levels deep), which files are videos, the largest events file it takes, and how many videos it lists.",
+    "video_folders": [
+      "~/Downloads",
+      "~/Movies",
+      "~/Desktop"
+    ],
+    "video_suffixes": [
+      ".mp4",
+      ".m4v",
+      ".mov"
+    ],
+    "max_events_upload_mb": 500,
+    "max_listed_videos": 60
   }
 }

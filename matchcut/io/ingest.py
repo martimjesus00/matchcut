@@ -1,7 +1,8 @@
-"""Add a match: copy its Wyscout files into data/raw/<id>/ and write its manifest (write-once).
+"""Add a match: copy its events into data/raw/<id>/ and write its manifest (write-once).
 
-* Events: the newest vN folder holding events.json (or the folder itself) is copied to
+* Wyscout files: the newest vN folder holding events.json (or the folder itself) is copied to
   data/raw/<id>/<vN or v0>; a zip is also kept as data/raw/<id>/source/<zip name>.
+* An event table (matchcut.io.table): stored as data/raw/<id>/table/events_table.json.
 * Video: left where it is (the manifest records its absolute path, size and block checksum), or
   copied to data/video/<id>/ with `copy_video`.
 * Sources are only read. Destinations must not exist. Copies are made read-only.
@@ -89,35 +90,66 @@ def add_match(match_id: int, events: Path, video: Optional[Path] = None, copy_vi
     if src.suffix.lower() == ".zip":
         z = _copy_new(src, raw / "source" / src.name)
         ev["archive"] = {"path": _rel(z), "size_bytes": z.stat().st_size, "sha256": sha256_file(z)}
-    vid = None
-    if video:
-        v = Path(video).expanduser().resolve()
-        if not v.exists():
-            raise FileNotFoundError(v)
-        if copy_video:
-            v = _copy_new(v, VIDEO_DIR / str(mid) / f"{mid}_broadcast{v.suffix}")
-        vid = {
-            "source": "match video",
-            "path": _rel(v),
-            "original_name": Path(video).name,
-            "size_bytes": v.stat().st_size,
-            "block_sha256": block_digest(v, 128),
-            "block_mb": 128,
-            "offset_s": 0.0,
-            "offset_status": "unverified",
-            "offset_evidence": [],
-        }
-    manifest = {
-        "schema_version": SCHEMA_VERSION,
-        "match_id": mid,
-        "events": ev,
-        "video": vid,
-        "periods": _periods(config.ROOT / ev["path"] if not Path(ev["path"]).is_absolute() else Path(ev["path"])),
+    events_dir = config.ROOT / ev["path"] if not Path(ev["path"]).is_absolute() else Path(ev["path"])
+    return _write_manifest(mid, ev, _video_entry(mid, video, copy_video), _periods(events_dir))
+
+
+def _video_entry(mid: int, video: Optional[Path], copy_video: bool) -> Optional[dict]:
+    """The manifest's video: left where it is (absolute path) or copied into data/video/<id>/."""
+    if not video:
+        return None
+    v = Path(video).expanduser().resolve()
+    if not v.exists():
+        raise FileNotFoundError(v)
+    if copy_video and not v.is_relative_to(VIDEO_DIR.resolve()):
+        v = _copy_new(v, VIDEO_DIR / str(mid) / f"{mid}_broadcast{v.suffix.lower()}")
+    return {
+        "source": "match video",
+        "path": _rel(v),
+        "original_name": Path(video).name,
+        "size_bytes": v.stat().st_size,
+        "block_sha256": block_digest(v, 128),
+        "block_mb": 128,
+        "offset_s": 0.0,
+        "offset_status": "unverified",
+        "offset_evidence": [],
     }
+
+
+def _write_manifest(mid: int, ev: dict, vid: Optional[dict], periods: dict) -> dict:
+    manifest = {"schema_version": SCHEMA_VERSION, "match_id": mid, "events": ev, "video": vid, "periods": periods}
     validate_manifest(manifest)
+    mpath = manifest_path(mid)
     mpath.parent.mkdir(parents=True, exist_ok=True)
     mpath.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return manifest
+
+
+def add_table(
+    match_id: int, table, label: Optional[str] = None, video: Optional[Path] = None, copy_video: bool = False
+) -> dict:
+    """Store an event table (a DataFrame from matchcut.io.table.read_table) as a match."""
+    from matchcut.io.table import TABLE_FILE, describe, periods_of, write_table
+
+    mid = int(match_id)
+    if manifest_path(mid).exists():
+        raise FileExistsError(f"manifest already exists: {_rel(manifest_path(mid))} (edit it deliberately instead)")
+    info = describe(table)
+    if info["match_ids"] and info["match_ids"] != [mid]:
+        raise ValueError(f"the table holds match(es) {info['match_ids']}, not {mid}: export one match")
+    folder = config.RAW_DIR / str(mid) / "table"
+    if (folder / TABLE_FILE).exists():
+        raise FileExistsError(f"refusing to overwrite {folder / TABLE_FILE}")
+    dst = write_table(table, folder / TABLE_FILE)
+    dst.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+    names = list(info["teams"].values())
+    ev = {
+        "source": "event_table",
+        "path": _rel(folder),
+        "files": {TABLE_FILE: {"size_bytes": dst.stat().st_size, "sha256": sha256_file(dst)}},
+        "label": label or (" - ".join(names[:2]) if len(names) >= 2 else f"Match {mid}"),
+    }
+    return _write_manifest(mid, ev, _video_entry(mid, video, copy_video), periods_of(table))
 
 
 def record_offset(
@@ -144,6 +176,15 @@ def record_offset(
     if note:
         video["offset_note"] = note
     m["video"] = video
+    validate_manifest(m)
+    manifest_path(match_id).write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return m
+
+
+def set_label(match_id: int, label: str) -> dict:
+    """Name the match (shown in the app and on its page) instead of the name in its files."""
+    m = load_manifest(match_id)
+    m["events"]["label"] = str(label).strip()
     validate_manifest(m)
     manifest_path(match_id).write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return m

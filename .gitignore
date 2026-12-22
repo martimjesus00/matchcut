@@ -22,6 +22,7 @@ data/processed/**
 data/cache/
 data/manifests/
 data/labels/
+data/uploads/
 !data/**/README.md
 outputs/
 *.parquet

@@ -23,7 +23,7 @@ matchcut = "matchcut.cli:main"
 include = ["matchcut*"]
 
 [tool.setuptools.package-data]
-"matchcut.page" = ["parts.html"]
+"matchcut.page" = ["home.html", "match.html"]
 
 [tool.pytest.ini_options]
 addopts = "-q --tb=short -p no:cacheprovider"

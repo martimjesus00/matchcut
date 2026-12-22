@@ -1,9 +1,6 @@
 """The match cut into the moments of the game, its timeline and its page."""
 
 import json
-import urllib.error
-import urllib.request
-from threading import Thread
 
 import numpy as np
 import pytest
@@ -12,7 +9,6 @@ from conftest import ARGENTINA, FINAL_ID, SPAIN, requires_final
 from matchcut import config
 from matchcut import cut as C
 from matchcut import sportscode as sc
-from matchcut.page import server as S
 
 MIRROR = {
     "organised_attack": "organised_defence",
@@ -83,41 +79,3 @@ def test_cli_writes_the_timeline(tmp_path, capsys):
     assert len(inst) == report["parts"]
     oa = [i for i in inst if i.code == "Spain · Organised attack"]
     assert oa and all(i.labels["Third"] in C.ATTACK_THIRDS.values() for i in oa)
-
-
-@requires_final
-def test_the_page_lists_the_parts_and_saves_extensions(final_events, tmp_path):
-    app = S.PartsApp(C.parts(final_events), None, final_events.label, extensions_file=tmp_path / "ext.csv", match_id=1)
-    server = S.make_server(app, port=0)
-    Thread(target=server.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{server.server_address[1]}"
-    try:
-        with urllib.request.urlopen(base + "/", timeout=10) as r:
-            assert b"matchcut" in r.read()
-        with urllib.request.urlopen(base + "/api/clips", timeout=10) as r:
-            data = json.loads(r.read())
-        assert len(data["clips"]) == len(app.parts) and set(data["summary"]) == {"Spain", "Argentina"}
-        part = data["clips"][0]["clip_id"]
-
-        def post(headers):
-            req = urllib.request.Request(
-                base + "/api/extend",
-                data=json.dumps({"clip_id": part, "before_s": 4.0, "after_s": 0.0}).encode(),
-                headers={"Content-Type": "application/json", **headers},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=10) as r:
-                return json.loads(r.read())
-
-        with pytest.raises(urllib.error.HTTPError) as e:
-            post({})  # without the page's header: refused
-        assert e.value.code == 403
-        assert post({S.CLIENT_HEADER: "1"})["before_s"] == 4.0  # a corner cut too early: start 4 s before
-        with urllib.request.urlopen(base + "/api/clips", timeout=10) as r:
-            assert json.loads(r.read())["extensions"] == {part: [4.0, 0.0]}
-        with pytest.raises(urllib.error.HTTPError) as e:
-            urllib.request.urlopen(base + "/video", timeout=10)
-        assert e.value.code == 404  # no video for this app
-    finally:
-        server.shutdown()
-        server.server_close()

@@ -28,6 +28,26 @@ python3 -m venv .venv
 
 ## Use
 
+### The app
+
+```bash
+.venv/bin/matchcut app        # opens the browser; stop with Ctrl+C
+```
+
+* **+ Add a match**: drop the match's events (a Wyscout zip, `events.json` with `match.json`, or an
+  event table exported from a database as JSON or CSV), check the name, and pick the video: one on
+  this Mac (Downloads, Movies or Desktop; played where it is, not copied) or an upload (copied into
+  `data/video/`). **Add and cut the match** adds it and cuts it in the background.
+* The match page lists every part with filters (team, moment, third, period) and plays it from the
+  video; the extend buttons widen a part cut too soon. **Video sync** plays the kick-offs with a
+  marker at Wyscout's time: set the delay until the ball is struck at the marker and save it.
+  **Download timeline (XML)** gives the Sportscode / Hudl timeline, with the parts as widened.
+* The menu lists the matches added on this computer.
+
+### The command line
+
+The same steps without the browser:
+
 ```bash
 # 1. add a match: its Wyscout files (a folder or zip holding events.json) and its video
 .venv/bin/matchcut add 5828004 --events ~/Downloads/5828004.zip --video ~/Movies/final.mp4
@@ -36,15 +56,14 @@ python3 -m venv .venv
 .venv/bin/matchcut offset 5828004 --offset-s 0.10 --status verified_visual --tolerance-s 0.2 \
     --note "ball struck 0.1 s after the event time at both kick-offs"
 
-# 3. cut it: timeline in outputs/5828004_parts.xml, page in the browser (Ctrl+C to stop)
+# 3. cut it: timeline in outputs/5828004_parts.xml, and the match's page in the app
 .venv/bin/matchcut cut 5828004
 ```
 
-* `matchcut cut --events <folder|zip> --video <file> --offset-s <s>` cuts a match without adding it.
+* `matchcut cut --events <folder|zip> --no-page` cuts a match without adding it (timeline only).
 * `--team <name>` keeps one team's rows; `--no-page` writes the timeline only; `--xml` chooses where.
 * `matchcut list` shows the matches added on this computer; `matchcut check <id> --hashes` checks
   that their files are still the ones recorded.
-* The video stays where it is (`--copy-video` copies it into `data/video/`); nothing is re-encoded.
 * The timeline starts with a `Video start` instance at 0 s, so that Sportscode keeps every part at
   its own time. Parts widened on the page are exported widened.
 
@@ -52,9 +71,17 @@ python3 -m venv .venv
 
 Wyscout's `videoTimestamp` is the clock of Wyscout's own video. A video from another source, or a
 recording that starts earlier, is shifted from it: `file time = (videoTimestamp - offset_s) / (1 +
-offset_rate)`. `matchcut add` records 0 s as **unverified**; look at a few unmistakable moments
-(the kick-offs, goal kicks, a penalty) frame by frame and record what you measured with
-`matchcut offset`. Until then every part says so.
+offset_rate)` (the app shows `-offset_s` as the delay). A new match starts at 0 s, **unverified**;
+check it on the kick-offs (the app's Video sync, or stills and `matchcut offset`). Until then every
+part says so.
+
+### Event tables
+
+A table with one row per event and the flat columns of a Wyscout-style event store (`id`,
+`match_id`, `match_period`, `video_timestamp`, `primary_type`, `secondary_types`, `x`, `y`,
+`team_id`, `possession_id`, ...), exported from a database client as JSON (a list of rows, or a
+client's `{"<query>": [rows]}`) or CSV. Locations kept in metres are turned back into Wyscout units;
+tag columns may be lists or text joined with `|`. One match per table.
 
 ### Set pieces
 

@@ -89,9 +89,20 @@ def cmd_cut(args) -> int:
     )
     if args.no_page:
         return 0
+    if find_manifest(md.match_id) is None:
+        print("To browse the parts with the video, add the match first: matchcut add <id> --events ... --video ...")
+        return 0
     from matchcut.page.server import serve
 
-    serve(md, port=args.port, open_browser=not args.no_browser, video=args.video)
+    serve(port=args.port, open_browser=not args.no_browser, match_id=md.match_id)
+    return 0
+
+
+def cmd_app(args) -> int:
+    """The app: the matches on this computer, a menu to add one, each match cut with its video."""
+    from matchcut.page.server import serve
+
+    serve(port=args.port, open_browser=not args.no_browser)
     return 0
 
 
@@ -158,6 +169,11 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--port", type=int, default=8765)
     c.add_argument("--no-browser", action="store_true")
     c.set_defaults(func=cmd_cut)
+
+    w = sub.add_parser("app", help="the app in the browser: add a match (upload) and browse it cut")
+    w.add_argument("--port", type=int, default=8765)
+    w.add_argument("--no-browser", action="store_true")
+    w.set_defaults(func=cmd_app)
 
     s = sub.add_parser("list", help="the matches added on this computer")
     s.set_defaults(func=cmd_list)
